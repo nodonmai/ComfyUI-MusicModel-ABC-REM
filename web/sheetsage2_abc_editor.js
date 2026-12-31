@@ -176,11 +176,28 @@ function enableAutoSelect(inp) {
     inp.addEventListener("dblclick", (e) => { e.stopPropagation(); sel(); });
 }
 
+const INTERNAL_WIDGET_INPUT_NAMES = new Set([
+    "seed",
+    "control_after_generate",
+    "abc_input_transcription_mode",
+    "editor_state_json",
+    "connected_outputs_key",
+    "unique_id",
+]);
+
 function sanitizeNodeInputs(node) {
     if (!Array.isArray(node.inputs)) return;
     for (let i = node.inputs.length - 1; i >= 0; i--) {
         const inp = node.inputs[i];
-        if (!inp || !inp.name || inp.name === "editor_state_json" || inp.name === "connected_outputs_key" || inp.name === "unique_id") {
+        if (!inp || !inp.name) {
+            node.removeInput(i);
+            continue;
+        }
+        const widgetName = inp.widget && typeof inp.widget === "object" ? inp.widget.name : inp.widget;
+        // Remove input-slot entries that back ComfyUI widgets (hidden seed/mode/
+        // state/connected-key widgets). They are not real connectors and would
+        // otherwise leave stray ghost dots on the node canvas.
+        if (INTERNAL_WIDGET_INPUT_NAMES.has(inp.name) || (widgetName && INTERNAL_WIDGET_INPUT_NAMES.has(String(widgetName)))) {
             node.removeInput(i);
             continue;
         }
@@ -278,7 +295,7 @@ app.registerExtension({
                 outputsKeyW.hidden = true;
                 outputsKeyW.computeSize = () => [0, -4];
             }
-            const OUTPUT_SLOT_NAMES = ["abc", "duration", "duration_int", "inst_lyrics", "instrumental_abc", "chords_abc", "vocal_abc", "abc_passthrough", "plan"];
+            const OUTPUT_SLOT_NAMES = ["abc", "duration", "duration_int", "inst_lyrics", "instrumental_abc", "chords_abc", "vocal_abc", "abc_passthrough_out", "plan"];
             const isOutputSlotLinked = (slot) => {
                 if (!slot) return false;
                 if (Array.isArray(slot.links)) return slot.links.length > 0;
@@ -612,7 +629,7 @@ app.registerExtension({
                 // On node execution only connected outputs are computed; keep the
                 // last preview values for any omitted ABC/stems/lyrics/validation fields.
                 if (cachedPayload) {
-                    for (const k of ["output_abc", "inst_lyrics", "instrumental_abc", "chords_abc", "vocal_abc", "abc_passthrough", "plan"]) {
+                    for (const k of ["output_abc", "inst_lyrics", "instrumental_abc", "chords_abc", "vocal_abc", "abc_passthrough_out", "plan"]) {
                         if ((payload[k] === undefined || payload[k] === null) && cachedPayload[k] !== undefined) {
                             payload[k] = cachedPayload[k];
                         }
@@ -2747,6 +2764,8 @@ app.registerExtension({
                         if (inp && inp.link != null) connectedAudioAppendSlots.push(`append_${k}`);
                     }
                 }
+                const hasPassthroughIn = Array.isArray(node.inputs)
+                    && node.inputs.some((x) => x.name === "abc_passthrough_in" && x.link != null);
 
                 const ctx = {
                     state,
@@ -2930,11 +2949,13 @@ app.registerExtension({
                             const visibleSlots = ["main", ...connectedAudioAppendSlots];
                             const sourceBlocks = visibleSlots.map((slot) => {
                                 const isMain = slot === "main";
-                                const inputName = isMain ? "audio_abc_main" : `audio_abc_${slot}`;
+                                const inputName = isMain
+                                    ? (hasPassthroughIn ? "abc_passthrough_in" : "audio_abc_main")
+                                    : `audio_abc_${slot}`;
                                 const idxNum = isMain ? "" : slot.replace("append_", "");
                                 const keycapDigits = { "1": "1️⃣", "2": "2️⃣", "3": "3️⃣", "4": "4️⃣", "5": "5️⃣", "6": "6️⃣", "7": "7️⃣", "8": "8️⃣", "9": "9️⃣" };
                                 const title = isMain
-                                    ? "⭐ ABC from audio_abc_main"
+                                    ? `⭐ ABC from ${inputName}`
                                     : `${keycapDigits[idxNum] || "#"} ABC from ${inputName}`;
                                 return {
                                     slot,

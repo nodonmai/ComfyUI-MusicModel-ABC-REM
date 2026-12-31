@@ -924,7 +924,7 @@ OUTPUT_SLOT_NAMES = (
     "instrumental_abc",
     "chords_abc",
     "vocal_abc",
-    "abc_passthrough",
+    "abc_passthrough_out",
     "plan",
 )
 OUTPUT_SLOT_GROUP = {
@@ -962,7 +962,7 @@ def _normalize_requested_outputs(requested_outputs: Optional[Iterable[str]]) -> 
             groups.add("chords")
         elif s in ("vocal", "vocal_abc", "vocal_only"):
             groups.add("vocal")
-        elif s in ("abc_passthrough", "passthrough"):
+        elif s in ("abc_passthrough_out", "abc_passthrough", "passthrough"):
             groups.add("passthrough")
     return groups
 
@@ -985,7 +985,7 @@ def _parse_output_key_hint(raw_key: Any) -> Set[str]:
             groups.add("chords")
         elif tok in ("vocal_abc", "vocal"):
             groups.add("vocal")
-        elif tok in ("abc_passthrough", "passthrough"):
+        elif tok in ("abc_passthrough_out", "abc_passthrough", "passthrough"):
             groups.add("passthrough")
     return groups
 
@@ -1163,7 +1163,7 @@ def process_abc_arrangement(
                 "cache_count": get_abc_cache_count(editor_state.get("cache_mode")),
                 "validation_ok": False,
                 "validation_warnings": [
-                    "Connect audio_encoder + audio_abc_main (AUDIO), import MIDI, or use Display ABC from inputs."
+                    "Connect abc_passthrough_in (ABC) or audio_encoder + audio_abc_main (AUDIO), import MIDI, or use Display ABC from inputs."
                 ],
             },
             "playback": {"duration_sec": 0.0, "notes": [], "chords": [], "section_spans": []},
@@ -2299,6 +2299,9 @@ class SheetSage2ABCEditor:
     @classmethod
     def INPUT_TYPES(cls) -> Dict[str, Any]:
         optional_inputs: Dict[str, Any] = {
+            # External ABC from any music model's own ABC generator (txt2music),
+            # shown as the top-most input and used as the main ABC source.
+            "abc_passthrough_in": ("STRING", {"forceInput": True, "multiline": True}),
             "audio_encoder": ("AUDIO_ENCODER",),
             "audio_abc_main": ("AUDIO",),
             "lyrics": ("STRING", {"forceInput": True, "multiline": True}),
@@ -2332,7 +2335,7 @@ class SheetSage2ABCEditor:
         "instrumental_abc",
         "chords_abc",
         "vocal_abc",
-        "abc_passthrough",
+        "abc_passthrough_out",
         "plan",
     )
     FUNCTION = "execute"
@@ -2360,6 +2363,7 @@ class SheetSage2ABCEditor:
         unique_id: Optional[str] = None,
         prompt: Optional[Any] = None,
         dynprompt: Optional[Any] = None,
+        abc_passthrough_in: Optional[Any] = None,
     ) -> Dict[str, Any]:
         try:
             editor_state = json.loads(editor_state_json) if editor_state_json else {}
@@ -2400,14 +2404,23 @@ class SheetSage2ABCEditor:
             "append_9": audio_abc_append_9,
         }
 
+        passthrough_in_text = "" if abc_passthrough_in is None else str(abc_passthrough_in)
+
         wired_inputs: Dict[str, str] = {}
         cache_status: Dict[str, str] = {}
         audio_hashes: Dict[str, str] = {}
 
         for slot_key in SOURCE_ORDER:
+            # abc_passthrough_in (external ABC generator, e.g. native ACE Flash
+            # Generate ABC / YuE2GenerateABC) takes precedence as the main ABC source.
+            raw_slot_in = (
+                passthrough_in_text
+                if slot_key == "main" and passthrough_in_text.strip()
+                else raw_slots[slot_key]
+            )
             abc_txt, status, a_hash = _resolve_audio_slot_to_abc(
                 slot_key=slot_key,
-                raw_in=raw_slots[slot_key],
+                raw_in=raw_slot_in,
                 audio_encoder=audio_encoder,
                 transcription_mode=transcription_mode,
                 cache_mode=cache_mode,
@@ -2417,9 +2430,10 @@ class SheetSage2ABCEditor:
             if a_hash:
                 audio_hashes[slot_key] = a_hash
 
-        # Raw SheetSage2 model ABC from audio_abc_main only — before manual overrides,
-        # DAW edits, parse modes, locks, note merging or any other processing.
-        raw_audio_abc_main = str(wired_inputs.get("main") or "")
+        # Raw main ABC before manual overrides, DAW edits, parse modes, locks,
+        # note merging or any other processing. Prefers abc_passthrough_in when
+        # connected/non-empty, otherwise raw SheetSage2 audio_abc_main.
+        raw_main_abc = str(wired_inputs.get("main") or "")
 
         # Custom lyrics input (native multiline Text node): parse/cache bracketed [ ] sections.
         lyrics_text = "" if lyrics is None else str(lyrics)
@@ -2452,7 +2466,7 @@ class SheetSage2ABCEditor:
         )
         payload["execution_sync"] = True
         payload["requested_outputs"] = sorted(requested_groups)
-        payload["abc_passthrough"] = raw_audio_abc_main if want_passthrough else None
+        payload["abc_passthrough_out"] = raw_main_abc if want_passthrough else None
         payload["lyrics_input_active"] = lyrics_active
         payload["lyrics_input_sections"] = lyrics_sections
 
@@ -2461,7 +2475,7 @@ class SheetSage2ABCEditor:
         out_instrumental_abc = str(payload.get("instrumental_abc") or "") if want_inst_stem else ""
         out_chords_abc = str(payload.get("chords_abc") or "") if want_chords_stem else ""
         out_vocal_abc = str(payload.get("vocal_abc") or "") if want_vocal_stem else ""
-        out_abc_passthrough = raw_audio_abc_main if want_passthrough else ""
+        out_abc_passthrough_out = raw_main_abc if want_passthrough else ""
         out_plan = str(payload.get("plan") or "") if want_main else ""
         out_duration_f = float(payload["stats"]["duration_sec"]) if want_main else 0.0
         out_duration_i = int(math.ceil(out_duration_f)) if want_main else 0
@@ -2501,7 +2515,7 @@ class SheetSage2ABCEditor:
                 out_instrumental_abc,
                 out_chords_abc,
                 out_vocal_abc,
-                out_abc_passthrough,
+                out_abc_passthrough_out,
                 out_plan,
             ),
         }

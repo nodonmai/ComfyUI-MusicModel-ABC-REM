@@ -1021,7 +1021,7 @@ export function buildSection(secId, idxInOrder, ctx) {
             infoBar.appendChild(mkPill(stats.validation_ok ? "✓ SheetSage2 Valid" : `⚠ ${stats.validation_warnings?.[0] || "Check"}`, stats.validation_ok ? "ok" : "warn"));
         } else {
             const emptyHint = (Array.isArray(stats.validation_warnings) && stats.validation_warnings[0])
-                || "Wire audio_encoder + audio_abc_main (AUDIO), Import MIDI, or use Display ABC from inputs";
+                || "Wire abc_passthrough_in (ABC) or audio_encoder + audio_abc_main (AUDIO), Import MIDI, or use Display ABC from inputs";
             infoBar.appendChild(mkPill(emptyHint, "warn"));
         }
         panel.appendChild(infoBar);
@@ -1312,7 +1312,7 @@ export function buildSection(secId, idxInOrder, ctx) {
         if (srcEntries.length === 0) {
             const emptyMsg = document.createElement("span");
             emptyMsg.style.cssText = "color:#64748b;font-size:10px;";
-            emptyMsg.textContent = "No ABC sections loaded yet. Wire audio_encoder + audio_abc_main (AUDIO from Load Audio), click 📂 Import MIDI, use 📥 Display ABC from inputs, or click + Add Blank to start from scratch.";
+            emptyMsg.textContent = "No ABC sections loaded yet. Wire abc_passthrough_in (ABC from any music model's ABC generator) or audio_encoder + audio_abc_main (AUDIO from Load Audio), click 📂 Import MIDI, use 📥 Display ABC from inputs, or click + Add Blank to start from scratch.";
             poolWrap.appendChild(emptyMsg);
         }
         for (const [srcId, srcData] of srcEntries) {

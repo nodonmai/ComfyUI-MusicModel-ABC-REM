@@ -698,12 +698,12 @@ export function renderManualPasteDrawer({
     const hdr = document.createElement("div");
     hdr.className = "ss2-panel-header ss2-panel-hdr-manual";
     hdr.style.cursor = "default";
-    hdr.textContent = "ABC from audio input connectors (manually edit or paste your own to use without audio inputs)";
+    hdr.textContent = "ABC from input connectors (abc_passthrough_in, audio_abc_main, audio_abc_append_N — manually edit or paste your own to use without model/audio inputs)";
     pPanel.appendChild(hdr);
 
     const blocks = (Array.isArray(sources) && sources.length > 0)
         ? sources
-        : [{ slot: "main", title: "⭐ ABC from audio_abc_main", draftAbc: "", status: null }];
+        : [{ slot: "main", title: "⭐ ABC from abc_passthrough_in / audio_abc_main", draftAbc: "", status: null }];
 
     for (const src of blocks) {
         const slot = src.slot || "main";
@@ -716,7 +716,7 @@ export function renderManualPasteDrawer({
 
         const titleEl = document.createElement("div");
         titleEl.className = "ss2-abc-source-title";
-        titleEl.textContent = src.title || (isMain ? "⭐ ABC from audio_abc_main" : `ABC from ${inputName}`);
+        titleEl.textContent = src.title || (isMain ? "⭐ ABC from abc_passthrough_in / audio_abc_main" : `ABC from ${inputName}`);
         if (!isMain) titleEl.style.color = "#a5b4fc";
         block.appendChild(titleEl);
 
